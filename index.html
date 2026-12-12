@@ -91,7 +91,17 @@ td:first-child{color:var(--mute);width:28%}
 .q{border:1px solid var(--ink);border-radius:14px;padding:14px;margin:10px 0;font-size:18px;font-weight:600}
 .q small{display:block;color:var(--mute);font-weight:400;font-size:13px}
 @media (prefers-reduced-motion:reduce){.step{transform:none!important}.sheet,.shade,.step *{transition:none}}
+.ver{position:fixed;left:14px;bottom:calc(6px + env(safe-area-inset-bottom));z-index:3;font-size:11px;color:var(--dim);pointer-events:none}
+#err{position:fixed;left:10px;right:10px;bottom:calc(24px + env(safe-area-inset-bottom));z-index:99;background:#3a0d0d;color:#ffb4b4;border:1px solid #ff453a;border-radius:12px;padding:10px 12px;font:12px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;max-height:40vh;overflow:auto;-webkit-user-select:text;user-select:text}
+#err[hidden]{display:none}
 </style>
+<script>
+/* Hiện lỗi JS ngay trên màn hình để debug trên iPhone (không có console) */
+(function(){var log=[];function show(m){log.push(m);var el=document.getElementById('err');if(el){el.textContent=log.join('\n');el.hidden=false}}
+window.addEventListener('error',function(e){show('Lỗi: '+e.message+(e.lineno?' (dòng '+e.lineno+':'+e.colno+')':''))});
+window.addEventListener('unhandledrejection',function(e){var r=e.reason;show('Lỗi promise: '+(r&&r.message||r))});
+window.__showErr=show;})();
+</script>
 </head>
 <body>
 
@@ -105,6 +115,8 @@ td:first-child{color:var(--mute);width:28%}
 <main class="deck" id="deck"></main>
 <div class="fade t"></div><div class="fade b"></div>
 
+<div class="ver">v3</div>
+<div id="err" hidden></div>
 <div class="shade" id="shade"></div>
 
 <section class="sheet" id="stepSheet" aria-modal="true" role="dialog">
@@ -248,12 +260,23 @@ let S={round:1,step:0};
 try{const v=JSON.parse(localStorage.getItem(KEY)||'null');
  if(v){S.round=Math.max(1,parseInt(v.round)||1);S.step=Math.min(N-1,Math.max(0,parseInt(v.step)||0))}}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
-try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{})}catch(e){}
 const $=id=>document.getElementById(id);
 const deck=$('deck'),inp=$('round');
 
+/* Chạm: xử lý ngay ở touchend thay vì chờ click (iOS có lúc không sinh click).
+   Bỏ qua nếu ngón tay di chuyển (đang vuốt) hoặc vùng cuộn vừa mới cuộn (chạm để dừng quán tính). */
+let lastScroll=0;
+function onTap(el,fn){
+ let x0=0,y0=0,moved=false,tt=0;
+ el.addEventListener('touchstart',e=>{const p=e.touches[0];x0=p.clientX;y0=p.clientY;moved=false},{passive:true});
+ el.addEventListener('touchmove',e=>{const p=e.touches[0];if(Math.abs(p.clientX-x0)>10||Math.abs(p.clientY-y0)>10)moved=true},{passive:true});
+ el.addEventListener('touchend',e=>{if(moved||e.touches.length)return;tt=Date.now();if(fn(e)!==false&&e.cancelable)e.preventDefault()});
+ el.addEventListener('click',e=>{if(Date.now()-tt<800)return;fn(e)});
+}
+
 deck.innerHTML='<div class="pad"></div>'
- +STEPS.map(x=>`<section class="step${x.o?' opt':''}"><div class="row"><span class="tag">${x.o?'Tuỳ chọn':'Bắt buộc'}</span><button class="more" type="button">Chi tiết</button></div><h2>${x.t}</h2><p>${x.s}</p></section>`).join('')
+ +STEPS.map((x,i)=>`<section class="step${x.o?' opt':''}${i===S.step?' on':''}"><div class="row"><span class="tag">${x.o?'Tuỳ chọn':'Bắt buộc'}</span><button class="more" type="button">Chi tiết</button></div><h2>${x.t}</h2><p>${x.s}</p></section>`).join('')
  +'<section class="step"><div class="row"><span class="tag">Hết round</span></div><h2>Kết round →</h2><p>Round tự cộng 1.</p></section>'
  +'<div class="pad"></div>';
 const items=[...deck.querySelectorAll('.step')];
@@ -266,16 +289,23 @@ const idxAt=()=>Math.max(0,Math.min(N,Math.round(center())));
 const topFor=i=>items[0].offsetTop+i*H()+H()/2-deck.clientHeight/2;
 
 /* Chỉ transform 2D. Bước nằm trong dải chọn được gắn class "on" ngay khi đang cuộn. */
-let onIdx=-1;
+let onIdx=S.step;
 function paint(){
- const c=center(),k=Math.max(0,Math.min(N,Math.round(c)));
- if(k!==onIdx){if(items[onIdx])items[onIdx].classList.remove('on');items[k].classList.add('on');onIdx=k}
+ const c=center();if(!isFinite(c))return;
+ const k=Math.max(0,Math.min(N,Math.round(c)));
+ if(k!==onIdx){items.forEach(el=>el.classList.remove('on'));items[k].classList.add('on');onIdx=k}
  items.forEach((el,i)=>{const a=Math.abs(i-c);
   el.style.opacity=Math.max(.15,1-a*.45);
   if(!reduce)el.style.transform=`scale(${Math.max(.82,1-a*.09)})`;});
 }
 function show(){if(document.activeElement!==inp)inp.value=S.round;$('pos').textContent=`${S.step+1}/${N}`;$('prog').style.width=`${(S.step+1)/N*100}%`}
-function jump(i,smooth){deck.scrollTo({top:topFor(i),behavior:smooth&&!reduce?'smooth':'auto'})}
+/* Cuộn tức thời: tạm tắt snap, vì Safari với scroll-snap-stop:always chỉ cho vượt 1 bước mỗi lần */
+let snapT;
+function jump(i,smooth){
+ if(smooth&&!reduce){deck.scrollTo({top:topFor(i),behavior:'smooth'});return}
+ deck.style.scrollSnapType='none';deck.scrollTop=topFor(i);
+ clearTimeout(snapT);snapT=setTimeout(()=>{deck.style.scrollSnapType=''},50);
+}
 const buzz=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
 
 let t,ready=false,busy=false,busyT,raf=0;
@@ -290,6 +320,7 @@ function settle(){
  if(i!==S.step){S.step=i;save();show();buzz(8)}
 }
 deck.addEventListener('scroll',()=>{
+ lastScroll=Date.now();
  if(!raf)raf=requestAnimationFrame(()=>{raf=0;paint()});
  clearTimeout(t);t=setTimeout(settle,120);
 },{passive:true});
@@ -298,8 +329,8 @@ deck.addEventListener('scroll',()=>{
 let openEl=null;
 function openSheet(el){closeSheet();openEl=el;el.style.transform='';el.classList.add('open');$('shade').classList.add('open');el.querySelector('.sbody').scrollTop=0}
 function closeSheet(){if(!openEl)return;openEl.classList.remove('open');openEl.style.transform='';$('shade').classList.remove('open');openEl=null}
-$('shade').onclick=closeSheet;
-document.querySelectorAll('[data-close]').forEach(b=>b.onclick=closeSheet);
+onTap($('shade'),closeSheet);
+document.querySelectorAll('[data-close]').forEach(b=>onTap(b,closeSheet));
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 
 function stepDetail(i){
@@ -309,9 +340,11 @@ function stepDetail(i){
  $('ssBody').innerHTML='<ul>'+x.d.map(([b,s,p])=>`<li><b>${b}</b><span>${s}</span>${p?` <span class="pg">${p}</span>`:''}</li>`).join('')+'</ul>';
  openSheet($('stepSheet'));
 }
-deck.addEventListener('click',e=>{const s=e.target.closest('.step');if(!s)return;const i=items.indexOf(s);
+onTap(deck,e=>{
+ if(Date.now()-lastScroll<150)return false; /* chạm để dừng cuộn, không mở gì */
+ const s=e.target.closest&&e.target.closest('.step');if(!s)return false;const i=items.indexOf(s);
  if(i<N&&(e.target.closest('.more')||i===idxAt()))stepDetail(i);else jump(i,true)});
-$('helpBtn').onclick=()=>openSheet($('helpSheet'));
+onTap($('helpBtn'),()=>openSheet($('helpSheet')));
 const hb=$('helpBody');
 document.querySelectorAll('.nav2 a').forEach(a=>a.onclick=e=>{e.preventDefault();
  const el=document.querySelector(a.getAttribute('href'));
@@ -350,7 +383,7 @@ addEventListener('pageshow',e=>{if(e.persisted){jump(S.step,false);paint();show(
 
 /* đặt lại vị trí đã lưu; chưa nhận scroll cho tới khi xong để không ghi đè bước đã lưu */
 show();
-const restore=()=>{jump(S.step,false);paint()};
+const restore=()=>{try{jump(S.step,false);paint()}catch(e){window.__showErr&&__showErr('restore: '+e.message)}};
 requestAnimationFrame(()=>{restore();requestAnimationFrame(()=>{restore();setTimeout(()=>{restore();ready=true},150)})});
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{if(!ready)restore()});
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});

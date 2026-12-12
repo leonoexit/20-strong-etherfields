@@ -1,6 +1,6 @@
 // HTML: network-first (luôn lấy bản mới khi có mạng, offline thì dùng cache).
 // Các file khác: cache trước, cập nhật ngầm. Bump version khi đổi danh sách FILES.
-const C = 'ef-tracker-v5';
+const C = 'ef-tracker-v6';
 const FILES = ['./', './index.html', './manifest.json', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
