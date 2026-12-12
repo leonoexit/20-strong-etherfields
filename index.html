@@ -115,7 +115,7 @@ window.__showErr=show;})();
 <main class="deck" id="deck"></main>
 <div class="fade t"></div><div class="fade b"></div>
 
-<div class="ver">v3</div>
+<div class="ver">v4</div>
 <div id="err" hidden></div>
 <div class="shade" id="shade"></div>
 
@@ -201,7 +201,8 @@ window.__showErr=show;})();
 </section>
 
 <script>
-{
+(()=>{"use strict";
+/* Hàm tự chạy thay vì khối {...}: Safari iOS cũ cho function khai báo trong khối không thấy const/let của khối */
 const KEY='etherfields-tracker-v2';
 const STEPS=[
  {t:'Action 1',o:1,s:'Dùng lá Instant đáng giá trước khi thay tay.',d:[
@@ -387,7 +388,7 @@ const restore=()=>{try{jump(S.step,false);paint()}catch(e){window.__showErr&&__s
 requestAnimationFrame(()=>{restore();requestAnimationFrame(()=>{restore();setTimeout(()=>{restore();ready=true},150)})});
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{if(!ready)restore()});
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
-}
+})();
 </script>
 </body>
 </html>
