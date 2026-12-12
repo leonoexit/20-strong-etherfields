@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Etherfields">
+<title>Etherfields Tracker</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23000'/%3E%3Ccircle cx='50' cy='50' r='30' fill='none' stroke='%23fff' stroke-width='8'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#000;--ink:#fff;--mute:#8e8e93;--dim:#5a5a5e;--line:#2c2c2e;--panel:#111;--card:#1c1c1e;--accent:#ffd60a;--h:clamp(150px,26vh,220px);--vh:100vh;--top:calc(71px + env(safe-area-inset-top))}
+/* iOS Safari: vh = viewport khi thanh công cụ ẩn, lớn hơn phần nhìn thấy. dvh là phần nhìn thấy thật. */
+@supports (height:1dvh){:root{--h:clamp(150px,26dvh,220px);--vh:100dvh}}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 "Be Vietnam Pro",system-ui,-apple-system,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}
+input{-webkit-user-select:text;user-select:text}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:manipulation;-webkit-appearance:none;appearance:none}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+
+.top{position:fixed;top:0;left:0;right:0;z-index:20;-webkit-transform:translateZ(0);transform:translateZ(0);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(12px + env(safe-area-inset-top)) 20px 12px;background:var(--bg)}
+.round{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:15px}
+.round input{width:76px;font:800 28px "Be Vietnam Pro",sans-serif;color:var(--ink);background:#1c1c1e;border:0;border-radius:12px;padding:4px 8px;text-align:center;-webkit-appearance:none;appearance:none;-moz-appearance:textfield}
+.round input::-webkit-inner-spin-button,.round input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.right{display:flex;align-items:center;gap:14px}
+.pos{color:var(--mute);font-size:15px;font-variant-numeric:tabular-nums}
+.help{width:44px;height:44px;border-radius:50%;border:1.5px solid var(--ink);font-weight:800;font-size:18px;position:relative}
+.help::after{content:"";position:absolute;inset:-8px}
+.help:active{background:var(--ink);color:var(--bg)}
+.prog{position:absolute;left:20px;right:20px;bottom:0;height:3px;border-radius:2px;background:var(--line);overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--accent);border-radius:2px;transition:width .25s}
+
+/* picker wheel */
+/* Không dùng transform 3D trong vùng cuộn: iOS Safari cho phần tử 3D "cướp" chạm của thanh trên cùng */
+.deck{position:fixed;inset:0;z-index:1;overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;scrollbar-width:none}
+.deck::-webkit-scrollbar{display:none}
+/* % theo chiều cao .deck (= màn hình thật), không dùng vh để tâm dải chọn khớp tâm snap trên iOS */
+.pad{height:calc(50% - var(--h)/2)}
+.step{height:var(--h);overflow:hidden;scroll-snap-align:center;scroll-snap-stop:always;display:flex;flex-direction:column;justify-content:center;padding:0 34px;transform-origin:left center;cursor:pointer}
+.step h2{margin:0;font-weight:800;font-size:clamp(26px,7.5vw,40px);line-height:1.05;letter-spacing:-.01em;color:var(--dim);transition:color .15s}
+.step .row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px;margin-bottom:2px}
+.step .tag{font-size:13px;color:var(--dim);transition:color .15s}
+.step p{margin:8px 0 0;color:var(--mute);font-size:16px;max-width:36ch;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;opacity:0;transition:opacity .2s}
+.step .more{flex:none;font-size:14px;font-weight:600;color:var(--bg);background:var(--ink);border-radius:999px;padding:6px 14px;opacity:0;pointer-events:none;transition:opacity .2s;position:relative}
+.step .more::after{content:"";position:absolute;inset:-8px -6px}
+.step .more:active{background:var(--accent)}
+.step.on h2{color:var(--ink)}
+.step.on .tag{color:var(--accent)}
+.step.on p,.step.on .more{opacity:1}
+.step.on .more{pointer-events:auto}
+.opt h2{font-weight:400;font-style:italic}
+/* Dải chọn: thẻ nền nằm SAU chữ (z-index 0 < deck 1) */
+.band{position:fixed;left:12px;right:12px;top:50%;height:var(--h);transform:translateY(-50%);background:var(--card);border-radius:20px;pointer-events:none;z-index:0}
+.band::before{content:"";position:absolute;left:0;top:18px;bottom:18px;width:4px;border-radius:0 4px 4px 0;background:var(--accent)}
+.fade{position:fixed;left:0;right:0;height:14vh;pointer-events:none;z-index:2}
+.fade.t{top:var(--top);background:linear-gradient(#000,transparent)}
+.fade.b{bottom:0;background:linear-gradient(transparent,#000)}
+
+/* sheets */
+.shade{position:fixed;inset:0;background:#000b;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30}
+.shade.open{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:31;background:var(--panel);border-top:1px solid var(--line);border-radius:22px 22px 0 0;max-height:calc(var(--vh)*.88);display:flex;flex-direction:column;transform:translateY(105%);visibility:hidden;transition:transform .28s cubic-bezier(.2,.8,.2,1),visibility 0s .28s}
+.sheet.open{transform:none;visibility:visible;transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+.sheet.full{max-height:none;height:calc(var(--vh) - 40px - env(safe-area-inset-top))}
+.grab{flex:none;padding:10px 0 6px;display:flex;justify-content:center;touch-action:none}
+.grab i{width:40px;height:5px;border-radius:3px;background:#48484a}
+.shead{flex:none;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:0 22px 10px;touch-action:none}
+.shead h3{margin:0;font-weight:800;font-size:30px;line-height:1.1}
+.shead small{display:block;color:var(--mute);font-size:13px;margin-bottom:4px}
+.x{width:44px;height:44px;border-radius:50%;background:#1c1c1e;font-size:18px;flex:none}
+.sbody{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:4px 22px calc(28px + env(safe-area-inset-bottom));-webkit-user-select:text;user-select:text}
+.sbody ul{margin:0;padding:0;list-style:none}
+.sbody li{padding:12px 0;border-top:1px solid var(--line);font-size:16px}
+.sbody li b{display:block;margin-bottom:2px}
+.sbody li span{color:var(--mute)}
+.sbody .pg{color:var(--mute);font-size:13px}
+.sec{margin:22px 0 4px;font-weight:800;font-size:22px}
+.nav2{flex:none;display:flex;gap:8px;overflow-x:auto;padding:0 22px 12px;scrollbar-width:none}
+.nav2::-webkit-scrollbar{display:none}
+.nav2 a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:8px 12px;border:1px solid var(--line);border-radius:999px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+td,th{text-align:left;padding:10px 6px;border-top:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:600;font-size:13px}
+td:first-child{color:var(--mute);width:28%}
+.q{border:1px solid var(--ink);border-radius:14px;padding:14px;margin:10px 0;font-size:18px;font-weight:600}
+.q small{display:block;color:var(--mute);font-weight:400;font-size:13px}
+@media (prefers-reduced-motion:reduce){.step{transform:none!important}.sheet,.shade,.step *{transition:none}}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <label class="round">Round <input id="round" type="number" inputmode="numeric" min="1"></label>
+  <div class="right"><span class="pos" id="pos"></span><button class="help" id="helpBtn" type="button" aria-label="Hướng dẫn tổng quát">?</button></div>
+  <div class="prog"><i id="prog"></i></div>
+</div>
+
+<div class="band"></div>
+<main class="deck" id="deck"></main>
+<div class="fade t"></div><div class="fade b"></div>
+
+<div class="shade" id="shade"></div>
+
+<section class="sheet" id="stepSheet" aria-modal="true" role="dialog">
+  <div class="grab"><i></i></div>
+  <div class="shead"><div><small id="ssTag"></small><h3 id="ssTitle"></h3></div><button class="x" data-close aria-label="Đóng">✕</button></div>
+  <div class="sbody" id="ssBody"></div>
+</section>
+
+<section class="sheet full" id="helpSheet" aria-modal="true" role="dialog">
+  <div class="grab"><i></i></div>
+  <div class="shead"><div><small>Tổng quát</small><h3>Luật Etherfields, gọn</h3></div><button class="x" data-close aria-label="Đóng">✕</button></div>
+  <nav class="nav2">
+    <a href="#h-round">Round</a><a href="#h-res">Tài nguyên</a><a href="#h-dmg">Gây damage</a><a href="#h-en">Kẻ địch</a><a href="#h-term">Thuật ngữ</a><a href="#h-rule">Luật đã chốt</a><a href="#h-q">3 câu hỏi</a>
+  </nav>
+  <div class="sbody" id="helpBody">
+    <div class="sec" id="h-round">Một round</div>
+    <ul>
+      <li><b>Activation</b><span>Action 1 → Influence → Action 2 → Opposition → Boss's Activation → Action 3</span></li>
+      <li><b>Engagement</b><span>Strategy → Action 4 → Suffer Damage → After Effects → Exhaust → Recover → Cleanup</span></li>
+      <li><b>Hành động làm lúc nào cũng được</b><span>Bốn bước Action chỉ là thời điểm đáng làm nhất. Luật gợi ý làm phần lớn trong Activation.</span> <span class="pg">tr. 16, 19</span></li>
+    </ul>
+
+    <div class="sec" id="h-res">Tài nguyên</div>
+    <table>
+      <tr><th>Loại</th><th>Dùng cho</th></tr>
+      <tr><td>Awareness (xanh)</td><td>Explore, nhiều map action</td></tr>
+      <tr><td>Cunning (vàng)</td><td>Movement: mỗi Cunning đi 1 ô, không xuyên tường</td></tr>
+      <tr><td>Wrath (đỏ)</td><td>Assault: mỗi Wrath 1 damage, không dùng lên boss</td></tr>
+    </table>
+    <ul>
+      <li><b>Lấy từ đâu</b><span>Bỏ lá influence hoặc item, hoặc exhaust 1 xúc xắc cùng màu (cho đúng 1).</span> <span class="pg">tr. 20</span></li>
+      <li><b>Chữ OR trên lá</b><span>Chỉ chọn một loại. Biểu tượng mờ, không có số thì lá không cho loại đó.</span></li>
+      <li><b>Gom tùy ý, dư là mất</b><span>Gom nhiều lá và xúc xắc cho một hành động được. Không chia cho nhiều hành động, phần dư bị mất.</span> <span class="pg">tr. 20–21</span></li>
+    </ul>
+
+    <div class="sec" id="h-dmg">Hai cách gây damage</div>
+    <table>
+      <tr><th></th><th>Assault</th><th>Strategy</th></tr>
+      <tr><td>Lúc nào</td><td>Bất cứ lúc nào</td><td>Chỉ trong Engagement</td></tr>
+      <tr><td>Nguồn</td><td>Wrath: lá, item, xúc xắc đỏ exhaust</td><td>Xúc xắc commit rồi đổ</td></tr>
+      <tr><td>May rủi</td><td>Không</td><td>Có</td></tr>
+      <tr><td>Điều kiện</td><td>Phải giết chết ngay</td><td>Gán dần được</td></tr>
+      <tr><td>Boss</td><td>Không</td><td>Được</td></tr>
+    </table>
+    <ul><li><b>Dùng chung xúc xắc</b><span>Viên đã exhaust lấy tài nguyên thì không commit được nữa, và ngược lại.</span></li>
+    <li><b>Kẻ địch miễn nhiễm xúc xắc</b><span>Ví dụ Ball Lightning: chỉ diệt được bằng Assault. Luôn giữ vài lá Wrath cao.</span></li></ul>
+
+    <div class="sec" id="h-en">Kẻ địch</div>
+    <ul>
+      <li><b>Activate an enemy = rút ra bàn</b><span>Rút lá trên cùng Enemy Deck vào active area. Có biểu tượng thêm thì rút tiếp. During và Special có tác dụng ngay. Chưa đánh gì.</span> <span class="pg">tr. 26</span></li>
+      <li><b>Opposition</b><span>Mỗi round, bắt buộc, kèm hiệu ứng boss.</span></li>
+      <li><b>Ô có biểu tượng trên bản đồ</b><span>Chỉ khi bước vào. Không có hiệu ứng boss. Xong thì đi tiếp.</span> <span class="pg">tr. 21</span></li>
+      <li><b>Cộng dồn</b><span>Mọi con trong active area đều là kẻ địch, gán hit lên con nào cũng được. Con chưa chết ở lại sang round sau.</span></li>
+      <li><b>Kẻ địch không "làm" Opposition</b><span>Chúng chỉ tác động qua During, Special, damage và After.</span></li>
+    </ul>
+
+    <div class="sec" id="h-term">Chữ "activ-" có 6 nghĩa</div>
+    <table>
+      <tr><td>Activation</td><td>Tên nửa đầu round</td></tr>
+      <tr><td>Activate an enemy</td><td>Rút kẻ địch ra bàn</td></tr>
+      <tr><td>Active area</td><td>Khu chứa bản đồ, kẻ địch, xúc xắc đã commit</td></tr>
+      <tr><td>Active enemies</td><td>Kẻ địch đang trong active area</td></tr>
+      <tr><td>Activate the boss</td><td>Ở endgame, qua unique map action</td></tr>
+      <tr><td>Boss's Activation effect</td><td>Chạy mỗi round suốt cả ván, kể cả trước khi boss được kích hoạt</td></tr>
+    </table>
+
+    <div class="sec" id="h-rule">Luật đã chốt</div>
+    <ul>
+      <li><b>Luật ghi rõ: kích hoạt kẻ địch giữa đường vẫn đi tiếp</b><span>Không quay về đầu round.</span> <span class="pg">tr. 21</span></li>
+      <li><b>Luật ghi rõ: đang di chuyển thì không dùng map action</b> <span class="pg">tr. 24</span></li>
+      <li><b>Cộng đồng: Wrath bù phần máu còn thiếu</b><span>Gán hit trước, Assault bằng Wrath sau. Sai thứ tự là không hợp lệ. Chưa có FAQ chính thức.</span></li>
+      <li><b>Mức khó cao hơn: tách hẳn</b><span>Assault chỉ bằng Wrath, Strategy chỉ bằng xúc xắc.</span></li>
+      <li><b>Chưa rõ: Instant trong Influence step</b><span>Không chắc có tính là lá bắt buộc bỏ. An toàn: coi là hai việc riêng.</span></li>
+    </ul>
+
+    <div class="sec" id="h-q">Mỗi round tự hỏi 3 câu</div>
+    <div class="q"><small>Trước Influence</small>Lá nào sắp bỏ mà còn hiệu ứng dùng được?</div>
+    <div class="q"><small>Trước Opposition</small>Cần đi đâu, mở ô nào? Tránh được ô có kẻ địch không?</div>
+    <div class="q"><small>Sau Opposition</small>Con nào diệt gọn bằng Wrath? Còn lại cần bao nhiêu xúc xắc?</div>
+    <p class="pg" style="margin-top:20px">Tóm tắt không chính thức từ rulebook 20 Strong: Etherfields, tutorial Dized và cộng đồng. Lá bài ghi khác thì làm theo lá bài.</p>
+  </div>
+</section>
+
+<script>
+{
+const KEY='etherfields-tracker-v2';
+const STEPS=[
+ {t:'Action 1',o:1,s:'Dùng lá Instant đáng giá trước khi thay tay.',d:[
+  ['Instant','Bỏ lá để giải quyết hiệu ứng ngay. Giá của hành động phải trả từ nguồn khác, không lấy từ chính lá đó.','tr. 23'],
+  ['Vì sao làm ở đây','Bỏ lá ở Influence không kích hoạt hiệu ứng. Lá có Instant tốt thì dùng trước, khỏi phí.'],
+  ['Bỏ lá lấy tài nguyên','Chỉ chọn 1 loại trên lá (chữ OR). Hiệu ứng của lá mất luôn.']]},
+ {t:'Influence',o:0,s:'Bỏ ít nhất 1 lá, rút lại cho đủ 5.',d:[
+  ['Bỏ ít nhất 1 lá','Được bỏ nhiều hơn. Sau đó rút cho tới khi đủ 5 lá.','tr. 18'],
+  ['Bỏ ở đây không có gì','Không nhận hiệu ứng, không nhận tài nguyên. Chọn lá kém nhất.'],
+  ['Hơn 5 lá','Được, nếu có hiệu ứng cho rút thêm ngoài đầu round.']]},
+ {t:'Action 2',o:1,s:'Di chuyển, Explore, map action, Assault con còn sót.',d:[
+  ['Movement','Mỗi Cunning đi 1 ô. Không xuyên tường. Gom nhiều lá và xúc xắc cho một lần đi được, dư thì mất.','tr. 21'],
+  ['Bước vào ô có biểu tượng kẻ địch','Rút kẻ địch ngay, không có hiệu ứng boss, rồi đi tiếp bằng Cunning còn lại.','tr. 21'],
+  ['Explore','Trả Awareness, rút lá bản đồ đặt cạnh lá hiện tại theo hướng mũi tên. Ô đó đã có lá thì không Explore được.','tr. 24'],
+  ['Map action','Phải đứng trong ô và không đang di chuyển. Unique action mỗi round dùng 1 lần. Giá có dấu "/" thì chọn một.','tr. 24'],
+  ['Cửa sổ chính','Tay bài đầy nhất. Làm phần lớn việc ở đây.']]},
+ {t:'Opposition',o:0,s:'Rút 1 kẻ địch mới vào active area.',d:[
+  ['Rút kẻ địch','Lá trên cùng Enemy Deck vào active area. Có biểu tượng thêm kẻ địch thì rút tiếp, từng lá một.','tr. 26'],
+  ['Hiệu ứng ngay','During và Special có tác dụng từ lúc vào bàn.'],
+  ['Không phải kích hoạt lại','Kẻ địch đang có không làm gì ở bước này. Đây là con mới.']]},
+ {t:"Boss's Activation",o:0,s:'Giải quyết hiệu ứng Activation của boss.',d:[
+  ['Chạy mỗi round','Cuối mỗi Activation, suốt cả ván, kể cả khi boss chưa được kích hoạt.','tr. 15'],
+  ['Endgame','Vẫn tiếp tục chạy sau khi boss đã vào trận.','tr. 33'],
+  ['Không liên quan kẻ địch gặp trên bản đồ','Chỉ Opposition mới kéo theo bước này.']]},
+ {t:'Action 3',o:1,s:'Assault diệt gọn con mới rút bằng Wrath.',d:[
+  ['Assault','Mỗi Wrath gây 1 damage lên một kẻ địch không phải boss. Con đó phải chết ngay bởi lần Assault này.','tr. 22'],
+  ['Nguồn Wrath','Lá influence, item, xúc xắc đỏ exhaust, hoặc kết hợp.','FAQ Dized'],
+  ['Ưu tiên diệt','Con có During khó chịu, con miễn nhiễm xúc xắc, con damage cao máu thấp.'],
+  ['Diệt rồi thì sao','During hết ngay. Phần thưởng Instant nhận ngay. After vẫn chạy ở Resolve.']]},
+ {t:'Strategy',o:0,s:'Commit, đổ, gán hit. Lặp tối đa bằng chỉ số Strategy.',d:[
+  ['Commit','Chọn bao nhiêu xúc xắc cũng được, kể cả 0.','tr. 28'],
+  ['Roll','Đổ tất cả xúc xắc trong active area. Không dùng item ở bước này.','tr. 28'],
+  ['Apply','Gán từng hit, thứ tự tùy ý, lên con nào cũng được. Đủ máu là chết. Không bắt buộc gán hết. Miss không gán được.','tr. 29–30'],
+  ['Lặp lại','Tổng số lần không vượt chỉ số Strategy. Lần sau commit thêm và đổ lại các viên chưa gán.','tr. 30']]},
+ {t:'Action 4',o:1,s:'Wrath kết liễu con còn thiếu máu.',d:[
+  ['Kẹp Wrath với hit','Gán hit trước, rồi Assault bằng Wrath cho đủ máu. Làm ngược thứ tự là không hợp lệ. Đây là cách cộng đồng chơi.'],
+  ['Item','Dùng được, ví dụ đổ lại xúc xắc. Không dùng trong Roll Dice step.','tr. 39']]},
+ {t:'Suffer Damage',o:0,s:'Cộng damage của mọi kẻ địch còn sống.',d:[
+  ['Chỉ con còn sống','Con đã chết không gây damage.','tr. 31'],
+  ['Thua','Máu dưới 1 là thua ngay.','tr. 5']]},
+ {t:'After Effects',o:0,s:'Chạy mọi hiệu ứng After, kể cả của con đã chết.',d:[
+  ['Tất cả','Kể cả kẻ địch đã bị diệt. Thứ tự do bạn chọn.','tr. 31'],
+  ['Không né được','Diệt sớm chỉ tránh được damage và During.']]},
+ {t:'Exhaust Dice',o:0,s:'Xúc xắc đã commit chuyển sang exhaust.',d:[
+  ['Mọi viên đã commit','Đã gán hay chưa đều exhaust.','tr. 31'],
+  ['Mẹo','Không có kẻ địch sống thì commit 0 viên để không mất viên nào.']]},
+ {t:'Recover Dice',o:0,s:'Hồi theo Recovery, thêm 1 viên màu ether.',d:[
+  ['Số lượng','Tối đa bằng chỉ số Recovery, cộng thêm 1 viên cùng màu ether hiện tại.','tr. 32'],
+  ['Nhịp chơi lời','Assault diệt hết, commit 0, rồi Recover: không mất máu, có thêm tài nguyên.']]},
+ {t:'Cleanup',o:0,s:'Bỏ kẻ địch đã chết. Vuốt tiếp để kết round.',d:[
+  ['Bỏ kẻ địch đã chết','Con còn sống ở lại active area. Không bỏ lá bản đồ.','tr. 32'],
+  ['Health die trên bản đồ','Lá bản đồ chứa nó bị lật hoặc bỏ thì đưa về Dream Entrance. Không còn Dream Entrance thì thua.','tr. 35']]}
+];
+const N=STEPS.length;
+let S={round:1,step:0};
+try{const v=JSON.parse(localStorage.getItem(KEY)||'null');
+ if(v){S.round=Math.max(1,parseInt(v.round)||1);S.step=Math.min(N-1,Math.max(0,parseInt(v.step)||0))}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+const $=id=>document.getElementById(id);
+const deck=$('deck'),inp=$('round');
+
+deck.innerHTML='<div class="pad"></div>'
+ +STEPS.map(x=>`<section class="step${x.o?' opt':''}"><div class="row"><span class="tag">${x.o?'Tuỳ chọn':'Bắt buộc'}</span><button class="more" type="button">Chi tiết</button></div><h2>${x.t}</h2><p>${x.s}</p></section>`).join('')
+ +'<section class="step"><div class="row"><span class="tag">Hết round</span></div><h2>Kết round →</h2><p>Round tự cộng 1.</p></section>'
+ +'<div class="pad"></div>';
+const items=[...deck.querySelectorAll('.step')];
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* Vị trí tính từ chính layout (offsetTop/clientHeight), không phụ thuộc vh, nên khớp với tâm snap trên mọi trình duyệt */
+const H=()=>items[0].offsetHeight;
+const center=()=>(deck.scrollTop+deck.clientHeight/2-items[0].offsetTop-H()/2)/H();
+const idxAt=()=>Math.max(0,Math.min(N,Math.round(center())));
+const topFor=i=>items[0].offsetTop+i*H()+H()/2-deck.clientHeight/2;
+
+/* Chỉ transform 2D. Bước nằm trong dải chọn được gắn class "on" ngay khi đang cuộn. */
+let onIdx=-1;
+function paint(){
+ const c=center(),k=Math.max(0,Math.min(N,Math.round(c)));
+ if(k!==onIdx){if(items[onIdx])items[onIdx].classList.remove('on');items[k].classList.add('on');onIdx=k}
+ items.forEach((el,i)=>{const a=Math.abs(i-c);
+  el.style.opacity=Math.max(.15,1-a*.45);
+  if(!reduce)el.style.transform=`scale(${Math.max(.82,1-a*.09)})`;});
+}
+function show(){if(document.activeElement!==inp)inp.value=S.round;$('pos').textContent=`${S.step+1}/${N}`;$('prog').style.width=`${(S.step+1)/N*100}%`}
+function jump(i,smooth){deck.scrollTo({top:topFor(i),behavior:smooth&&!reduce?'smooth':'auto'})}
+const buzz=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
+
+let t,ready=false,busy=false,busyT,raf=0;
+function settle(){
+ if(!ready)return;
+ const i=idxAt();
+ if(busy){if(i===0){busy=false;clearTimeout(busyT)}return}
+ if(i>=N){
+  busy=true;S.round++;S.step=0;save();show();buzz([20,40,20]);
+  busyT=setTimeout(()=>busy=false,2000);
+  setTimeout(()=>jump(0,true),450);return}
+ if(i!==S.step){S.step=i;save();show();buzz(8)}
+}
+deck.addEventListener('scroll',()=>{
+ if(!raf)raf=requestAnimationFrame(()=>{raf=0;paint()});
+ clearTimeout(t);t=setTimeout(settle,120);
+},{passive:true});
+
+/* sheets */
+let openEl=null;
+function openSheet(el){closeSheet();openEl=el;el.style.transform='';el.classList.add('open');$('shade').classList.add('open');el.querySelector('.sbody').scrollTop=0}
+function closeSheet(){if(!openEl)return;openEl.classList.remove('open');openEl.style.transform='';$('shade').classList.remove('open');openEl=null}
+$('shade').onclick=closeSheet;
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=closeSheet);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+
+function stepDetail(i){
+ const x=STEPS[i];
+ $('ssTag').textContent=`${x.o?'Tuỳ chọn':'Bắt buộc'} · bước ${i+1}/${N}`;
+ $('ssTitle').textContent=x.t;
+ $('ssBody').innerHTML='<ul>'+x.d.map(([b,s,p])=>`<li><b>${b}</b><span>${s}</span>${p?` <span class="pg">${p}</span>`:''}</li>`).join('')+'</ul>';
+ openSheet($('stepSheet'));
+}
+deck.addEventListener('click',e=>{const s=e.target.closest('.step');if(!s)return;const i=items.indexOf(s);
+ if(i<N&&(e.target.closest('.more')||i===idxAt()))stepDetail(i);else jump(i,true)});
+$('helpBtn').onclick=()=>openSheet($('helpSheet'));
+const hb=$('helpBody');
+document.querySelectorAll('.nav2 a').forEach(a=>a.onclick=e=>{e.preventDefault();
+ const el=document.querySelector(a.getAttribute('href'));
+ hb.scrollTo({top:el.getBoundingClientRect().top-hb.getBoundingClientRect().top+hb.scrollTop-8,behavior:'smooth'})});
+
+/* drag down on handle/header to close */
+document.querySelectorAll('.sheet').forEach(sh=>{
+ let y0=null,dy=0;
+ sh.querySelectorAll('.grab,.shead').forEach(h=>{
+  h.addEventListener('touchstart',e=>{if(e.target.closest('button'))return;y0=e.touches[0].clientY;dy=0;sh.style.transition='none'},{passive:true});
+  h.addEventListener('touchmove',e=>{if(y0===null)return;dy=Math.max(0,e.touches[0].clientY-y0);sh.style.transform=`translateY(${dy}px)`},{passive:true});
+  const end=()=>{if(y0===null)return;sh.style.transition='';if(dy>90)closeSheet();else sh.style.transform='';y0=null};
+  h.addEventListener('touchend',end);h.addEventListener('touchcancel',end);
+ });
+});
+
+/* round: lưu ngay khi gõ, không đợi blur (iOS có thể đóng app trước khi blur) */
+inp.addEventListener('input',()=>{const v=parseInt(inp.value);if(v>=1){S.round=v;save();show()}});
+inp.addEventListener('change',()=>{S.round=Math.max(1,parseInt(inp.value)||S.round||1);inp.value=S.round;save();show()});
+inp.addEventListener('blur',()=>{inp.value=S.round});
+inp.addEventListener('keydown',e=>{if(e.key==='Enter')inp.blur()});
+inp.addEventListener('focus',()=>setTimeout(()=>inp.select(),0));
+document.addEventListener('keydown',e=>{if(e.target===inp||openEl)return;
+ if(e.key==='ArrowDown'||e.key===' '){e.preventDefault();jump(S.step+1,true)}
+ if(e.key==='ArrowUp'){e.preventDefault();jump(Math.max(0,S.step-1),true)}
+ if(e.key==='Enter'&&S.step<N)stepDetail(S.step)});
+
+/* chỉ cuộn lại khi kích thước thật sự đổi (iOS bắn resize cả khi bàn phím/thanh công cụ đổi) */
+let lastW=innerWidth,lastH=deck.clientHeight;
+addEventListener('resize',()=>{const w=innerWidth,h=deck.clientHeight;if(w===lastW&&h===lastH)return;lastW=w;lastH=h;
+ const was=ready;ready=false;jump(S.step,false);paint();requestAnimationFrame(()=>ready=was)});
+/* ghi lại khi app bị ẩn/đóng */
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')save()});
+addEventListener('pagehide',save);
+addEventListener('pageshow',e=>{if(e.persisted){jump(S.step,false);paint();show()}});
+
+/* đặt lại vị trí đã lưu; chưa nhận scroll cho tới khi xong để không ghi đè bước đã lưu */
+show();
+const restore=()=>{jump(S.step,false);paint()};
+requestAnimationFrame(()=>{restore();requestAnimationFrame(()=>{restore();setTimeout(()=>{restore();ready=true},150)})});
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{if(!ready)restore()});
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
